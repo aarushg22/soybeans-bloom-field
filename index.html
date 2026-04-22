@@ -1150,10 +1150,7 @@
   </div>
 </header>
 
-<div class="controls" title="Developer controls">
-  <button id="btnNext">Next day →</button>
-  <button id="btnReset">Restart field</button>
-</div>
+<!-- Controls removed as requested -->
 
 <!-- Detail modal -->
 <div class="modal-backdrop" id="modal">
@@ -1468,7 +1465,7 @@ function makeGrass() {
 }
 
 /* ---------- Date / progress logic ---------- */
-const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 12 * 60 * 60 * 1000;
 const STORAGE_KEY = 'bloomField:v1';
 
 /* ----- Supabase client (shared-state backend) ----- */
@@ -1782,29 +1779,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-/* ---------- Dev controls (local-view only) ---------- */
-document.getElementById('btnNext').addEventListener('click', () => {
-  logEvent('dev_next_day');
-  state.devOffsetMs = (state.devOffsetMs || 0) + DAY_MS;
-  if (syncMode === 'offline') saveLocalState(state);
-  render();
-});
-document.getElementById('btnReset').addEventListener('click', () => {
-  logEvent('dev_reset_click');
-  if (syncMode === 'online') {
-    alert('In shared mode the field is global — reset the shared start date from the Supabase SQL editor:\n\nupdate public.field_state set started_at = now() where id = 1;\ntruncate public.tended_flowers;');
-    state.devOffsetMs = 0;
-    render();
-    return;
-  }
-  if (!confirm('Restart your local field? (Shared database is untouched.)')) return;
-  localStorage.removeItem(STORAGE_KEY);
-  const seeded = loadLocalState();
-  state.startedAt = seeded.startedAt;
-  state.devOffsetMs = 0;
-  state.tended = new Map();
-  render();
-});
+/* Dev controls removed */
 
 /* ---------- Gardener ---------- */
 const gardener = document.getElementById('gardener');

@@ -127,6 +127,7 @@ create policy "anyone can insert activity"
 -- To reset the whole field to day 1 right now:
 --   update public.field_state set started_at = now() where id = 1;
 --   truncate public.tended_flowers;
+-- Note: The site is now configured for a 12-hour growth cycle (DAY_MS = 12h).
 -- To view recent activity:
 --   select created_at, event_type, city, country, details
 --     from public.activity_log order by created_at desc limit 100;

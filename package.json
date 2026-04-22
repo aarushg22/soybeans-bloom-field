@@ -8,6 +8,9 @@
     "start": "npx --yes serve . -l 3000",
     "deploy": "npx --yes vercel --prod"
   },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.42.0"
+  },
   "keywords": ["flowers", "animation", "static-site", "vercel"],
   "license": "MIT"
 }
