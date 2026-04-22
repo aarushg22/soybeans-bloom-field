@@ -1,0 +1,13 @@
+{
+  "name": "soyabeans-bloom-field",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Soyabean's Bloom Field — a cozy animated garden that grows a new flower every day. Click any bloom to see its name, scientific name, and native region.",
+  "scripts": {
+    "dev": "npx --yes serve . -l 3000",
+    "start": "npx --yes serve . -l 3000",
+    "deploy": "npx --yes vercel --prod"
+  },
+  "keywords": ["flowers", "animation", "static-site", "vercel"],
+  "license": "MIT"
+}

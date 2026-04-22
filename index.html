@@ -1,0 +1,1414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Soyabean's Bloom Field — a new flower every day</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="A cozy animated garden that grows a new flower every day. Click any bloom to learn its name, scientific name and where it grows." />
+<meta name="theme-color" content="#9ad7ff" />
+<meta name="color-scheme" content="light" />
+
+<!-- Open Graph -->
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Soyabean's Bloom Field — a new flower every day" />
+<meta property="og:description" content="A cozy animated garden that grows a new flower every day. Click any bloom to learn its name, scientific name and where it grows." />
+<meta property="og:image" content="/og-image.svg" />
+
+<!-- Twitter -->
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Soyabean's Bloom Field — a new flower every day" />
+<meta name="twitter:description" content="Soyabean's cozy animated garden that grows a new flower every day." />
+<meta name="twitter:image" content="/og-image.svg" />
+
+<!-- Favicon (inline SVG: a little flower) -->
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+<style>
+  :root {
+    --sky-top: #9ad7ff;
+    --sky-bot: #ffe7a8;
+    --ground-top: #8dd07a;
+    --ground-bot: #3e8a43;
+    --ink: #2a3040;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+    color: var(--ink);
+    overflow: hidden;
+    background: linear-gradient(180deg, var(--sky-top) 0%, #ffd7c0 62%, var(--sky-bot) 78%);
+  }
+
+  /* Sky layer */
+  .scene { position: fixed; inset: 0; overflow: hidden; }
+  .sun {
+    position: absolute;
+    top: 8%;
+    right: 10%;
+    width: 150px; height: 150px;
+    filter: drop-shadow(0 0 40px rgba(255, 220, 120, 0.8));
+    animation: sunBob 8s ease-in-out infinite;
+  }
+  .sun .rays { transform-origin: 50% 50%; animation: spin 30s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes sunBob {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+
+  .cloud {
+    position: absolute;
+    top: var(--top, 12%);
+    left: -200px;
+    width: var(--w, 200px);
+    opacity: 0.9;
+    animation: drift var(--d, 80s) linear infinite;
+    animation-delay: var(--delay, 0s);
+  }
+  @keyframes drift {
+    from { transform: translateX(0); }
+    to   { transform: translateX(calc(100vw + 260px)); }
+  }
+
+  .bird {
+    position: absolute;
+    top: var(--top, 22%);
+    left: -60px;
+    width: 36px;
+    animation: drift var(--d, 40s) linear infinite;
+    animation-delay: var(--delay, 0s);
+  }
+  .bird svg { animation: flap 0.5s ease-in-out infinite; transform-origin: 50% 50%; }
+  @keyframes flap {
+    0%,100% { transform: scaleY(1); }
+    50%     { transform: scaleY(0.6); }
+  }
+
+  /* Ground */
+  .ground {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 42%;
+    background: linear-gradient(180deg, var(--ground-top) 0%, var(--ground-bot) 100%);
+  }
+  .hill {
+    position: absolute;
+    bottom: 38%;
+    width: 180%;
+    height: 220px;
+    left: -40%;
+    background: radial-gradient(ellipse at 50% 100%, #a8e08a 0 60%, transparent 61%);
+    opacity: 0.85;
+  }
+  .hill.back {
+    bottom: 42%;
+    left: -20%;
+    background: radial-gradient(ellipse at 50% 100%, #c1e4a5 0 60%, transparent 61%);
+    opacity: 0.7;
+  }
+
+  /* Grass blades */
+  .grass {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 180px;
+    pointer-events: none;
+  }
+  .blade {
+    position: absolute;
+    bottom: 0;
+    width: 4px;
+    height: var(--h, 40px);
+    background: linear-gradient(180deg, #9fe07e, #3e8a43);
+    border-radius: 50% 50% 0 0 / 40% 40% 0 0;
+    transform-origin: bottom center;
+    animation: sway var(--s, 3s) ease-in-out infinite;
+    animation-delay: var(--delay, 0s);
+  }
+  @keyframes sway {
+    0%,100% { transform: rotate(-4deg); }
+    50%     { transform: rotate(6deg); }
+  }
+
+  /* Butterflies */
+  .butterfly {
+    position: absolute;
+    width: 28px; height: 28px;
+    animation: flyPath var(--d, 22s) ease-in-out infinite;
+    animation-delay: var(--delay, 0s);
+  }
+  .butterfly svg { animation: wingBeat 0.25s ease-in-out infinite; transform-origin: center; }
+  @keyframes wingBeat {
+    0%,100% { transform: scaleX(1); }
+    50%     { transform: scaleX(0.3); }
+  }
+  @keyframes flyPath {
+    0%   { transform: translate(0, 0); }
+    25%  { transform: translate(30vw, -40px); }
+    50%  { transform: translate(55vw, 20px); }
+    75%  { transform: translate(80vw, -20px); }
+    100% { transform: translate(105vw, 0); }
+  }
+
+  /* Flower field */
+  .field {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 42%;
+    z-index: 3;
+    /* Responsive scale: flowers and vertical slot spacing shrink together */
+    --f-scale: 1;
+    --f-w: 156px;
+    --f-h: 234px;
+  }
+  .flower-slot {
+    position: absolute;
+    bottom: calc(var(--b, 40px) * var(--f-scale));
+    left: var(--x, 50%);
+    transform: translateX(-50%) scale(var(--grow, 0));
+    transform-origin: 50% 100%;
+    transition: transform 1.2s ease-out;
+    cursor: pointer;
+  }
+  .flower-slot .pulse {
+    width: var(--f-w);
+    height: var(--f-h);
+  }
+  .flower-slot:hover .hoverLabel { opacity: 1; transform: translate(-50%, -8px); }
+  .flower-slot:hover { filter: brightness(1.08); }
+  .flower-slot .hoverLabel {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translate(-50%, 0);
+    padding: 4px 10px;
+    background: rgba(255,255,255,0.95);
+    color: var(--ink);
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s, transform 0.2s;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  }
+  .flower-slot.today .pulse { animation: breath 3s ease-in-out infinite; transform-origin: 50% 100%; }
+  @keyframes breath {
+    0%,100% { transform: scale(1); }
+    50%     { transform: scale(1.04); }
+  }
+
+  /* Header */
+  header {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    z-index: 10;
+    padding: 18px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    color: #34415a;
+    text-shadow: 0 1px 0 rgba(255,255,255,0.45);
+  }
+  header h1 {
+    margin: 0;
+    font-size: 22px;
+    letter-spacing: 0.2px;
+  }
+  header .sub {
+    margin: 2px 0 0;
+    font-size: 13px;
+    opacity: 0.78;
+  }
+  .day-badge {
+    background: rgba(255,255,255,0.85);
+    padding: 10px 14px;
+    border-radius: 16px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+    font-size: 13px;
+    line-height: 1.3;
+    text-align: right;
+    backdrop-filter: blur(6px);
+  }
+  .day-badge strong { font-size: 16px; }
+
+  /* Controls (dev) */
+  .controls {
+    position: absolute;
+    bottom: 14px; right: 14px;
+    z-index: 10;
+    display: flex;
+    gap: 6px;
+    background: rgba(255,255,255,0.7);
+    padding: 6px;
+    border-radius: 14px;
+    font-size: 12px;
+    opacity: 0.6;
+  }
+  .controls:hover { opacity: 1; }
+  .controls button {
+    border: none;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: #fff;
+    cursor: pointer;
+    font-weight: 600;
+    color: #394463;
+  }
+  .controls button:hover { background: #ffd27a; }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(20, 30, 50, 0.45);
+    backdrop-filter: blur(3px);
+    z-index: 100;
+    display: none;
+    align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; animation: fadeIn 0.2s ease-out; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  .modal {
+    background: #fffaf0;
+    border-radius: 24px;
+    max-width: 460px;
+    width: 100%;
+    padding: 26px 26px 22px;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.25);
+    animation: popIn 0.25s cubic-bezier(.2,1.2,.4,1);
+    position: relative;
+  }
+  @keyframes popIn {
+    from { transform: scale(0.85); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+  .modal .preview {
+    display: flex; align-items: center; justify-content: center;
+    height: 140px;
+    background: linear-gradient(180deg, #e7f5ff 0%, #fff6d3 100%);
+    border-radius: 16px;
+    margin-bottom: 14px;
+  }
+  .modal .preview svg { height: 120px; }
+  .modal h2 { margin: 4px 0 2px; font-size: 22px; }
+  .modal .sci { font-style: italic; color: #6b7591; margin: 0 0 12px; }
+  .modal dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 14px;
+    margin: 8px 0 6px;
+    font-size: 14.5px;
+  }
+  .modal dt { color: #7d88a6; font-weight: 600; }
+  .modal dd { margin: 0; }
+  .modal .fact {
+    margin-top: 12px;
+    padding: 10px 12px;
+    background: #fff1d0;
+    border-radius: 12px;
+    font-size: 13.5px;
+    color: #574322;
+  }
+  .modal .close {
+    position: absolute;
+    top: 12px; right: 14px;
+    background: none; border: none;
+    font-size: 22px; cursor: pointer;
+    color: #8993ad;
+    line-height: 1;
+  }
+  .modal .today-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 8px;
+    background: #ffd966;
+    color: #6d4a00;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    vertical-align: middle;
+  }
+  .modal .growth-bar {
+    height: 6px;
+    background: #eaeef6;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 6px;
+  }
+  .modal .growth-bar > div {
+    height: 100%;
+    background: linear-gradient(90deg, #ffb86b, #f26d85);
+    border-radius: 999px;
+    transition: width 0.4s;
+  }
+
+  /* Tend-to-garden button */
+  .tend-btn {
+    margin-top: 12px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: #fff;
+    color: #3a4668;
+    border: none;
+    font-weight: 700;
+    font-size: 14px;
+    font-family: inherit;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.1);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tend-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(0,0,0,0.14); background: #fff5d6; }
+  .tend-btn:active:not(:disabled) { transform: translateY(0); }
+  .tend-btn:disabled { opacity: 0.65; cursor: wait; }
+  .tend-btn .ico { font-size: 16px; }
+
+  /* Gardener */
+  .gardener {
+    position: fixed;
+    bottom: 40px;
+    left: -160px;
+    width: 130px;
+    height: 210px;
+    z-index: 6;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    will-change: left;
+  }
+  .gardener.active { opacity: 1; }
+  .gardener .flip { transform-origin: 50% 50%; transition: transform 0.25s; }
+  .gardener.facing-left .flip { transform: scaleX(-1); }
+  .gardener.walking .body { animation: gBob 0.55s ease-in-out infinite; transform-origin: 50% 100%; }
+  .gardener.walking .leg-front { animation: gLegFront 0.55s ease-in-out infinite; transform-origin: 68px 120px; }
+  .gardener.walking .leg-back  { animation: gLegBack  0.55s ease-in-out infinite; transform-origin: 63px 120px; }
+  .gardener.walking .arm-free  { animation: gArmSwing 0.55s ease-in-out infinite; transform-origin: 45px 54px; }
+  @keyframes gBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+  @keyframes gLegFront { 0%,100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }
+  @keyframes gLegBack  { 0%,100% { transform: rotate(12deg); } 50% { transform: rotate(-12deg); } }
+  @keyframes gArmSwing { 0%,100% { transform: rotate(8deg); } 50% { transform: rotate(-8deg); } }
+  .gardener.watering .can-grp { animation: gTilt 1.2s ease-in-out; transform-origin: 100px 92px; }
+  .gardener.watering .arm-can { animation: gArmLift 1.2s ease-in-out; transform-origin: 88px 54px; }
+  @keyframes gTilt {
+    0% { transform: rotate(0); }
+    25% { transform: rotate(-45deg); }
+    75% { transform: rotate(-45deg); }
+    100% { transform: rotate(0); }
+  }
+  @keyframes gArmLift {
+    0%,100% { transform: rotate(0); }
+    25%,75% { transform: rotate(-18deg); }
+  }
+
+  /* Water droplets */
+  .water-drop {
+    position: fixed;
+    width: 7px; height: 11px;
+    background: radial-gradient(circle at 40% 30%, #e6f7ff, #4fc3f7);
+    border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%;
+    pointer-events: none;
+    z-index: 5;
+    animation: dropFall 900ms cubic-bezier(.4,0,.6,1) forwards;
+    box-shadow: 0 0 4px rgba(79,195,247,0.4);
+  }
+  @keyframes dropFall {
+    0%   { transform: translate(0, 0) scale(0.6); opacity: 0; }
+    15%  { opacity: 1; }
+    80%  { opacity: 1; }
+    100% { transform: translate(0, 70px) scale(0.9); opacity: 0; }
+  }
+
+  /* Sparkles on watered flowers */
+  .sparkle {
+    position: fixed;
+    font-size: 18px;
+    pointer-events: none;
+    z-index: 5;
+    animation: sparkleFly 1.2s ease-out forwards;
+    text-shadow: 0 0 6px rgba(255,255,200,0.8);
+  }
+  @keyframes sparkleFly {
+    0%   { transform: translateY(0) scale(0.3); opacity: 0; }
+    25%  { opacity: 1; }
+    100% { transform: translateY(-36px) scale(1.15); opacity: 0; }
+  }
+
+  /* Flower wiggle when watered */
+  .flower-slot.watered .pulse { animation: wiggle 0.6s ease-in-out 2; }
+  @keyframes wiggle {
+    0%,100% { transform: rotate(0); }
+    25%     { transform: rotate(-7deg) scale(1.06); }
+    75%     { transform: rotate(7deg) scale(1.06); }
+  }
+
+  /* Touch devices: disable hover-only effects, keep tap = open modal */
+  @media (hover: none) {
+    .flower-slot:hover { filter: none; }
+    .flower-slot:hover .hoverLabel { opacity: 0; }
+    .tend-btn:hover:not(:disabled) { transform: none; box-shadow: 0 6px 18px rgba(0,0,0,0.1); background: #fff; }
+  }
+
+  /* Tablet */
+  @media (max-width: 900px) {
+    .field { --f-scale: 0.82; --f-w: 128px; --f-h: 192px; }
+    header { padding: 14px 16px; }
+    header h1 { font-size: 20px; }
+    header .sub { font-size: 12px; }
+    .sun { width: 120px; height: 120px; }
+  }
+
+  /* Phone */
+  @media (max-width: 600px) {
+    .field { --f-scale: 0.62; --f-w: 96px; --f-h: 144px; }
+    header {
+      padding: 12px 14px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    header h1 { font-size: 18px; }
+    header .sub { display: none; }
+    .day-badge {
+      padding: 8px 12px;
+      font-size: 12px;
+      border-radius: 14px;
+    }
+    .day-badge strong { font-size: 14px; }
+    .tend-btn { margin-top: 8px; padding: 8px 12px; font-size: 13px; }
+    .sun { width: 92px; height: 92px; top: 4%; right: 5%; }
+    .cloud { opacity: 0.8; }
+    .gardener { width: 96px; height: 156px; bottom: 28px; }
+    /* Give modal a touch more breathing room */
+    .modal { padding: 20px 18px 16px; border-radius: 20px; }
+    .modal h2 { font-size: 20px; }
+    .modal .preview { height: 120px; }
+    .modal .preview svg { height: 100px; }
+    .modal dl { font-size: 13.5px; gap: 6px 12px; }
+    /* Dev controls: smaller + out of the way */
+    .controls { bottom: 10px; right: 10px; padding: 4px; gap: 4px; }
+    .controls button { padding: 5px 8px; font-size: 11px; }
+  }
+
+  /* Tiny phones (≤ 380px) */
+  @media (max-width: 380px) {
+    .field { --f-scale: 0.5; --f-w: 78px; --f-h: 117px; }
+    header h1 { font-size: 16px; }
+    .tend-btn .label { display: none; }  /* icon-only on tiny screens */
+    .tend-btn { padding: 8px 10px; }
+    .tend-btn .ico { font-size: 18px; }
+    .day-badge { padding: 6px 10px; }
+    .gardener { width: 82px; height: 132px; bottom: 24px; }
+  }
+
+  /* Very short viewports (landscape phones) */
+  @media (max-height: 520px) {
+    .field { --f-scale: 0.55; }
+    header { padding: 8px 12px; }
+    header h1 { font-size: 16px; }
+    header .sub { display: none; }
+    .tend-btn { margin-top: 6px; padding: 6px 12px; font-size: 12px; }
+    .sun { width: 80px; height: 80px; top: 4%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="scene" aria-hidden="true">
+  <!-- Sun -->
+  <svg class="sun" viewBox="-50 -50 100 100">
+    <g class="rays">
+      <g stroke="#ffcf54" stroke-width="3" stroke-linecap="round">
+        <line x1="0" y1="-42" x2="0" y2="-32"/>
+        <line x1="0" y1="32" x2="0" y2="42"/>
+        <line x1="-42" y1="0" x2="-32" y2="0"/>
+        <line x1="32" y1="0" x2="42" y2="0"/>
+        <line x1="-30" y1="-30" x2="-23" y2="-23"/>
+        <line x1="23" y1="23" x2="30" y2="30"/>
+        <line x1="-30" y1="30" x2="-23" y2="23"/>
+        <line x1="23" y1="-23" x2="30" y2="-30"/>
+      </g>
+    </g>
+    <circle r="22" fill="#ffdd66" stroke="#ffb74a" stroke-width="2"/>
+    <circle cx="-6" cy="-4" r="2.5" fill="#6b4a00"/>
+    <circle cx="6" cy="-4" r="2.5" fill="#6b4a00"/>
+    <path d="M -7 5 Q 0 10 7 5" stroke="#6b4a00" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <ellipse cx="-12" cy="4" rx="4" ry="2.5" fill="#ff9ea0" opacity="0.6"/>
+    <ellipse cx="12" cy="4" rx="4" ry="2.5" fill="#ff9ea0" opacity="0.6"/>
+  </svg>
+
+  <!-- Clouds -->
+  <div class="cloud" style="--top: 10%; --w: 180px; --d: 90s; --delay: -10s;">
+    <svg viewBox="0 0 180 60"><g fill="#fff"><ellipse cx="40" cy="38" rx="30" ry="18"/><ellipse cx="75" cy="30" rx="32" ry="22"/><ellipse cx="115" cy="34" rx="28" ry="20"/><ellipse cx="145" cy="42" rx="24" ry="14"/></g></svg>
+  </div>
+  <div class="cloud" style="--top: 20%; --w: 140px; --d: 120s; --delay: -40s;">
+    <svg viewBox="0 0 180 60"><g fill="#fff" opacity="0.9"><ellipse cx="40" cy="38" rx="30" ry="18"/><ellipse cx="80" cy="28" rx="34" ry="22"/><ellipse cx="120" cy="36" rx="28" ry="18"/></g></svg>
+  </div>
+  <div class="cloud" style="--top: 6%; --w: 120px; --d: 140s; --delay: -80s;">
+    <svg viewBox="0 0 180 60"><g fill="#fff" opacity="0.85"><ellipse cx="40" cy="38" rx="26" ry="16"/><ellipse cx="75" cy="30" rx="30" ry="20"/><ellipse cx="110" cy="36" rx="22" ry="15"/></g></svg>
+  </div>
+  <div class="cloud" style="--top: 28%; --w: 100px; --d: 160s; --delay: -30s;">
+    <svg viewBox="0 0 180 60"><g fill="#fff" opacity="0.75"><ellipse cx="45" cy="34" rx="28" ry="18"/><ellipse cx="85" cy="30" rx="24" ry="17"/></g></svg>
+  </div>
+
+  <!-- Birds -->
+  <div class="bird" style="--top: 18%; --d: 55s; --delay: -20s;">
+    <svg viewBox="0 0 40 20"><path d="M2 14 Q 10 2 18 12 Q 26 2 38 14" stroke="#2a3040" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>
+  </div>
+  <div class="bird" style="--top: 26%; --d: 70s; --delay: -45s;">
+    <svg viewBox="0 0 40 20"><path d="M2 14 Q 10 2 18 12 Q 26 2 38 14" stroke="#2a3040" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+  </div>
+
+  <!-- Hills -->
+  <div class="hill back"></div>
+  <div class="hill"></div>
+  <div class="ground"></div>
+
+  <!-- Butterflies -->
+  <div class="butterfly" style="top: 55%; --d: 25s; --delay: 0s;">
+    <svg viewBox="0 0 40 40">
+      <ellipse cx="14" cy="16" rx="10" ry="8" fill="#ff88b8"/>
+      <ellipse cx="26" cy="16" rx="10" ry="8" fill="#ff88b8"/>
+      <ellipse cx="14" cy="26" rx="8" ry="7" fill="#ffcbe0"/>
+      <ellipse cx="26" cy="26" rx="8" ry="7" fill="#ffcbe0"/>
+      <line x1="20" y1="10" x2="20" y2="30" stroke="#2a3040" stroke-width="1.5"/>
+    </svg>
+  </div>
+  <div class="butterfly" style="top: 68%; --d: 30s; --delay: -12s;">
+    <svg viewBox="0 0 40 40">
+      <ellipse cx="14" cy="16" rx="10" ry="8" fill="#a6e0ff"/>
+      <ellipse cx="26" cy="16" rx="10" ry="8" fill="#a6e0ff"/>
+      <ellipse cx="14" cy="26" rx="8" ry="7" fill="#d9f1ff"/>
+      <ellipse cx="26" cy="26" rx="8" ry="7" fill="#d9f1ff"/>
+      <line x1="20" y1="10" x2="20" y2="30" stroke="#2a3040" stroke-width="1.5"/>
+    </svg>
+  </div>
+
+  <!-- Grass blades container -->
+  <div class="grass" id="grass"></div>
+
+  <!-- Flower field -->
+  <div class="field" id="field"></div>
+
+  <!-- Gardener (stylized illustration inspired by a reference photo) -->
+  <svg class="gardener" id="gardener" viewBox="0 0 130 210" aria-hidden="true">
+    <defs>
+      <linearGradient id="gSweater" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%"  stop-color="#26262b"/>
+        <stop offset="100%" stop-color="#101014"/>
+      </linearGradient>
+      <linearGradient id="gHair" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%"  stop-color="#261e24"/>
+        <stop offset="100%" stop-color="#0c0a10"/>
+      </linearGradient>
+      <linearGradient id="gJeans" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%"  stop-color="#4b5d80"/>
+        <stop offset="100%" stop-color="#2b3958"/>
+      </linearGradient>
+      <linearGradient id="gSkin" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%"  stop-color="#f3d4b7"/>
+        <stop offset="100%" stop-color="#e0b491"/>
+      </linearGradient>
+    </defs>
+    <g class="flip">
+      <!-- Soft ground shadow -->
+      <ellipse class="shadow" cx="65" cy="205" rx="30" ry="4" fill="rgba(0,0,0,0.22)"/>
+
+      <!-- Back leg (behind, dark jeans) -->
+      <g class="leg leg-back">
+        <path d="M 58 120 Q 57 150 56 180 L 68 180 Q 68 150 68 120 Z" fill="url(#gJeans)"/>
+        <line x1="63" y1="124" x2="63" y2="178" stroke="#5d7198" stroke-width="0.5" opacity="0.6"/>
+        <path d="M 53 178 Q 52 186 54 192 L 72 192 Q 72 186 70 182 L 64 178 Z" fill="#3a2412"/>
+        <ellipse cx="63" cy="192" rx="10" ry="1.8" fill="#1c1108"/>
+      </g>
+      <!-- Front leg -->
+      <g class="leg leg-front">
+        <path d="M 62 120 Q 63 150 64 180 L 76 180 Q 74 150 72 120 Z" fill="url(#gJeans)"/>
+        <line x1="68" y1="124" x2="68" y2="178" stroke="#5d7198" stroke-width="0.5" opacity="0.6"/>
+        <path d="M 58 178 Q 57 186 59 192 L 77 192 Q 77 186 75 182 L 69 178 Z" fill="#4a2e18"/>
+        <ellipse cx="68" cy="192" rx="10" ry="1.8" fill="#2a1a0c"/>
+      </g>
+
+      <!-- BODY wrapper — bobs as a whole so head, torso and ponytail move together -->
+      <g class="body">
+        <!-- Low ponytail hanging behind the shoulder -->
+        <path d="M 58 44 Q 50 62 48 92 Q 46 104 56 102 Q 60 80 66 52 Z" fill="url(#gHair)"/>
+        <path d="M 52 72 Q 54 88 52 100" stroke="#0a080f" stroke-width="0.6" fill="none" opacity="0.7"/>
+        <!-- Pink hair tie -->
+        <ellipse cx="56" cy="52" rx="4.2" ry="2.3" fill="#f5b5c6"/>
+        <ellipse cx="56" cy="52" rx="3" ry="1.6" fill="#cf6a85" opacity="0.75"/>
+
+        <!-- Torso: black cable-knit sweater -->
+        <path d="M 42 54 Q 50 48 65 48 Q 80 48 88 54 L 93 118 L 37 118 Z" fill="url(#gSweater)"/>
+        <!-- Vertical cable ribs -->
+        <g stroke="#3a3a42" stroke-width="0.8" fill="none" opacity="0.85">
+          <path d="M 48 58 Q 46 88 49 116"/>
+          <path d="M 56 52 Q 55 88 57 116"/>
+          <path d="M 65 51 Q 65 88 65 116"/>
+          <path d="M 74 52 Q 75 88 73 116"/>
+          <path d="M 82 58 Q 84 88 81 116"/>
+        </g>
+        <!-- Front-cable twist chevrons -->
+        <g stroke="#41414a" stroke-width="0.7" fill="none" opacity="0.8">
+          <path d="M 59 70 L 65 68 L 71 70"/>
+          <path d="M 59 82 L 65 80 L 71 82"/>
+          <path d="M 59 94 L 65 92 L 71 94"/>
+          <path d="M 59 106 L 65 104 L 71 106"/>
+        </g>
+        <!-- Ribbed hem -->
+        <rect x="37" y="114" width="56" height="6" fill="#16161a"/>
+        <g stroke="#3a3a42" stroke-width="0.6" opacity="0.75">
+          <line x1="42" y1="115" x2="42" y2="120"/>
+          <line x1="50" y1="115" x2="50" y2="120"/>
+          <line x1="58" y1="115" x2="58" y2="120"/>
+          <line x1="65" y1="115" x2="65" y2="120"/>
+          <line x1="72" y1="115" x2="72" y2="120"/>
+          <line x1="80" y1="115" x2="80" y2="120"/>
+          <line x1="88" y1="115" x2="88" y2="120"/>
+        </g>
+        <!-- Crew neck collar (tight, ribbed) -->
+        <path d="M 57 50 Q 65 54 73 50 L 73 54 Q 65 57 57 54 Z" fill="#28282e"/>
+        <ellipse cx="65" cy="49" rx="8" ry="2.2" fill="#0c0c10"/>
+        <g stroke="#33333a" stroke-width="0.4" opacity="0.7">
+          <line x1="59" y1="51" x2="59" y2="54"/>
+          <line x1="62" y1="51" x2="62" y2="54"/>
+          <line x1="65" y1="51" x2="65" y2="54"/>
+          <line x1="68" y1="51" x2="68" y2="54"/>
+          <line x1="71" y1="51" x2="71" y2="54"/>
+        </g>
+
+        <!-- Neck (skin) -->
+        <path d="M 60 40 L 60 49 Q 65 52 70 49 L 70 40 Z" fill="url(#gSkin)"/>
+        <path d="M 60 47 Q 65 50 70 47 L 70 50 Q 65 53 60 50 Z" fill="#c99c7b" opacity="0.5"/>
+
+        <!-- FREE ARM (swings; pink smartwatch on this wrist) -->
+        <g class="arm arm-free">
+          <!-- Upper arm / sleeve -->
+          <path d="M 42 54 Q 32 70 32 92 L 44 92 Q 46 74 51 58 Z" fill="url(#gSweater)"/>
+          <g stroke="#3a3a42" stroke-width="0.4" fill="none" opacity="0.7">
+            <path d="M 38 66 Q 37 80 38 90"/>
+            <path d="M 44 64 Q 44 80 44 90"/>
+          </g>
+          <!-- Cuff -->
+          <rect x="31" y="89" width="14" height="4" rx="1" fill="#16161a"/>
+          <!-- Pink watch band -->
+          <rect x="32.5" y="92.5" width="11" height="5.5" rx="1.4" fill="#f5b5c6"/>
+          <!-- Watch face -->
+          <rect x="34.5" y="93.6" width="7" height="3.3" rx="0.8" fill="#c06681"/>
+          <rect x="35.3" y="94" width="5.4" height="2.5" rx="0.4" fill="#18181d"/>
+          <circle cx="38" cy="95.2" r="0.35" fill="#f5b5c6"/>
+          <!-- Hand -->
+          <ellipse cx="38" cy="103" rx="5.2" ry="5.8" fill="url(#gSkin)"/>
+          <path d="M 35 106 Q 38 109 41 106" stroke="#c99c7b" stroke-width="0.55" fill="none" stroke-linecap="round"/>
+        </g>
+
+        <!-- CAN ARM (holds the watering can) -->
+        <g class="arm arm-can">
+          <path d="M 88 54 Q 97 68 96 90 L 85 90 Q 85 72 79 58 Z" fill="url(#gSweater)"/>
+          <g stroke="#3a3a42" stroke-width="0.4" fill="none" opacity="0.7">
+            <path d="M 90 66 Q 91 80 90 88"/>
+            <path d="M 84 64 Q 84 80 84 88"/>
+          </g>
+          <rect x="84" y="87" width="14" height="4" rx="1" fill="#16161a"/>
+          <!-- Hand gripping handle -->
+          <ellipse cx="93" cy="94" rx="5.2" ry="5.5" fill="url(#gSkin)"/>
+          <path d="M 90 97 Q 93 100 96 97" stroke="#c99c7b" stroke-width="0.55" fill="none" stroke-linecap="round"/>
+
+          <!-- Watering can -->
+          <g class="can-grp">
+            <path d="M 100 88 Q 106 76 114 79" stroke="#4a7ea0" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+            <rect x="97" y="88" width="24" height="20" rx="3" fill="#6fa5c7"/>
+            <rect x="97" y="88" width="24" height="4" fill="#8fc0de"/>
+            <rect x="97" y="105" width="24" height="3" fill="#4a7ea0"/>
+            <path d="M 121 94 L 130 89 L 130 99 L 121 101 Z" fill="#6fa5c7"/>
+            <ellipse cx="130" cy="94" rx="1.4" ry="1.2" fill="#3a6a88"/>
+            <!-- Little heart sticker -->
+            <path d="M 106 98 q -1.8 -1.5 0 -3.2 q 1.8 -1.1 2.8 0.2 q 1 -1.3 2.8 -0.2 q 1.8 1.7 0 3.2 q -2.4 1.9 -2.8 2.2 q -0.4 -0.3 -2.8 -2.2 z" fill="#e06077" opacity="0.9"/>
+          </g>
+        </g>
+
+        <!-- HEAD (inside body so it bobs with the torso) -->
+        <g class="head">
+          <!-- Back of hair silhouette -->
+          <ellipse cx="65" cy="22" rx="16.5" ry="17.5" fill="url(#gHair)"/>
+
+          <!-- Face -->
+          <ellipse cx="65" cy="26" rx="13" ry="15" fill="url(#gSkin)"/>
+          <!-- Soft jaw / cheek shading -->
+          <path d="M 53 30 Q 55 38 63 40 Q 55 40 51 34 Z" fill="#d1a27e" opacity="0.35"/>
+          <path d="M 77 30 Q 75 38 67 40 Q 75 40 79 34 Z" fill="#d1a27e" opacity="0.35"/>
+
+          <!-- Visible ear -->
+          <path d="M 51 27 Q 49 30 51 33 Q 53 32 53 29 Z" fill="#d6a987"/>
+          <ellipse cx="52" cy="30" rx="1" ry="1.6" fill="#b78a6d" opacity="0.6"/>
+          <!-- Stud earring -->
+          <circle cx="52" cy="32.5" r="0.7" fill="#e8c686"/>
+
+          <!-- Hair crown (pulled back, smooth) -->
+          <path d="M 51 24 Q 50 8 65 7 Q 80 8 79 24 Q 78 14 65 13 Q 52 14 51 24 Z" fill="url(#gHair)"/>
+          <!-- Center part -->
+          <path d="M 65 9 L 65 15" stroke="#e3b991" stroke-width="0.4" opacity="0.4"/>
+
+          <!-- Side-swept bangs (longer across forehead) -->
+          <path d="M 53 13 Q 60 11 66 13 Q 72 15 77 13 Q 78 19 70 21 Q 64 19 58 22 Q 54 22 52 17 Z" fill="url(#gHair)"/>
+          <!-- Trailing wisp from bangs -->
+          <path d="M 57 16 Q 60 22 64 25" stroke="#100c14" stroke-width="1" fill="none" stroke-linecap="round"/>
+          <path d="M 73 16 Q 70 22 67 25" stroke="#100c14" stroke-width="1" fill="none" stroke-linecap="round"/>
+
+          <!-- Wispy side strands framing cheeks -->
+          <path d="M 52 16 Q 48 24 50 34 Q 52 30 53 22 Z" fill="url(#gHair)"/>
+          <path d="M 78 16 Q 82 24 80 34 Q 78 30 77 22 Z" fill="url(#gHair)"/>
+
+          <!-- Eyebrows (soft arches) -->
+          <path d="M 55 22.5 Q 58 21.2 61 22.5" stroke="#181117" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+          <path d="M 69 22.5 Q 72 21.2 75 22.5" stroke="#181117" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+
+          <!-- Almond eyes with whites, iris, pupil catchlight -->
+          <path d="M 54 27 Q 58 25.2 62 27 Q 58 28.3 54 27 Z" fill="#fff"/>
+          <path d="M 68 27 Q 72 25.2 76 27 Q 72 28.3 68 27 Z" fill="#fff"/>
+          <ellipse cx="58" cy="27" rx="1.7" ry="1.9" fill="#2e1d10"/>
+          <ellipse cx="72" cy="27" rx="1.7" ry="1.9" fill="#2e1d10"/>
+          <circle cx="58.3" cy="26.4" r="0.5" fill="#fff"/>
+          <circle cx="72.3" cy="26.4" r="0.5" fill="#fff"/>
+          <!-- Upper lash line -->
+          <path d="M 54 27 Q 58 25.2 62 27" stroke="#181117" stroke-width="0.85" fill="none" stroke-linecap="round"/>
+          <path d="M 68 27 Q 72 25.2 76 27" stroke="#181117" stroke-width="0.85" fill="none" stroke-linecap="round"/>
+
+          <!-- Nose: subtle bridge and tip -->
+          <path d="M 65 28.5 Q 66 33 64 34.3" stroke="#c99c7b" stroke-width="0.65" fill="none" stroke-linecap="round"/>
+          <ellipse cx="65" cy="35" rx="1.1" ry="0.5" fill="#c99c7b" opacity="0.45"/>
+
+          <!-- Cheek blush -->
+          <ellipse cx="54" cy="33" rx="3" ry="1.5" fill="#e89ba0" opacity="0.45"/>
+          <ellipse cx="76" cy="33" rx="3" ry="1.5" fill="#e89ba0" opacity="0.45"/>
+
+          <!-- Gentle closed-mouth smile with lip tint -->
+          <path d="M 61 38 Q 65 40.4 69 38" stroke="#8a3a48" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+          <path d="M 62 38.3 Q 65 39.8 68 38.3" fill="#c66476" opacity="0.55"/>
+          <!-- Dimple hint -->
+          <circle cx="69.4" cy="37" r="0.3" fill="#a97055" opacity="0.55"/>
+        </g>
+      </g>
+    </g>
+  </svg>
+</div>
+
+<header>
+  <div>
+    <h1>🌼 Soyabean's Bloom Field</h1>
+    <p class="sub">A cozy garden that grows one new flower each day.</p>
+    <button class="tend-btn" id="tendBtn" type="button">
+      <span class="ico">🪴</span><span class="label">Tend to the garden</span>
+    </button>
+  </div>
+  <div class="day-badge">
+    <div><strong id="dayNum">Day 1</strong></div>
+    <div id="dayHint">today's flower is growing…</div>
+  </div>
+</header>
+
+<div class="controls" title="Developer controls">
+  <button id="btnNext">Next day →</button>
+  <button id="btnReset">Restart field</button>
+</div>
+
+<!-- Detail modal -->
+<div class="modal-backdrop" id="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-name">
+    <button class="close" id="modalClose" aria-label="Close">×</button>
+    <div class="preview" id="m-preview"></div>
+    <h2 id="m-name">—<span id="m-today" class="today-tag" hidden>growing today</span></h2>
+    <p class="sci" id="m-sci">—</p>
+    <dl>
+      <dt>Native to</dt><dd id="m-place">—</dd>
+      <dt>Family</dt><dd id="m-family">—</dd>
+      <dt>Bloomed on</dt><dd id="m-bloomed">—</dd>
+    </dl>
+    <div id="m-growthWrap" hidden>
+      <dl><dt>Growth</dt><dd id="m-growthText">—</dd></dl>
+      <div class="growth-bar"><div id="m-growthBar"></div></div>
+    </div>
+    <div class="fact" id="m-fact">—</div>
+  </div>
+</div>
+
+<script>
+/* ---------- Flower database ----------
+   Each flower has: palette, petal shape, and metadata.
+   Shapes are rendered by buildFlowerSVG().
+*/
+const FLOWERS = [
+  { id:'sunflower', name:'Sunflower', sci:'Helianthus annuus', family:'Asteraceae',
+    place:'Native to North America',
+    fact:'Young sunflower heads track the sun across the sky — a behavior called heliotropism.',
+    petals:{count:16, color:'#ffcc33', tip:'#ff9f1c', shape:'pointy', size:26, len:32}, center:{color:'#5a3b12', size:14}, stem:'#3e8a43' },
+  { id:'tulip', name:'Tulip', sci:'Tulipa gesneriana', family:'Liliaceae',
+    place:'Wild in Central Asia; famously cultivated in the Netherlands',
+    fact:'In 17th-century Holland, a single tulip bulb could sell for more than a house.',
+    petals:{count:1, color:'#e63946', tip:'#ffb4b4', shape:'tulip'}, center:{color:'#3e8a43', size:0}, stem:'#3e8a43' },
+  { id:'rose', name:'Rose', sci:'Rosa gallica', family:'Rosaceae',
+    place:'Across Europe, Asia and North America',
+    fact:'Fossil evidence shows roses have existed for at least 35 million years.',
+    petals:{count:12, color:'#f26d85', tip:'#ffd0d9', shape:'round', size:20, len:22}, center:{color:'#c94562', size:10}, stem:'#3e8a43' },
+  { id:'daisy', name:'Oxeye Daisy', sci:'Leucanthemum vulgare', family:'Asteraceae',
+    place:'Europe and temperate Asia',
+    fact:'The name "daisy" comes from Old English "day’s eye" — the petals close at night.',
+    petals:{count:14, color:'#ffffff', tip:'#f4f4f4', shape:'pointy', size:22, len:26}, center:{color:'#ffcf54', size:9}, stem:'#3e8a43' },
+  { id:'lavender', name:'Lavender', sci:'Lavandula angustifolia', family:'Lamiaceae',
+    place:'Mediterranean region',
+    fact:'Lavender has been used for perfume and bathing since Roman times — its name comes from Latin "lavare", to wash.',
+    petals:{count:1, color:'#9b7bd4', tip:'#d9c9f2', shape:'spike'}, center:{color:'#6a4fa0', size:0}, stem:'#556b4f' },
+  { id:'poppy', name:'Red Poppy', sci:'Papaver rhoeas', family:'Papaveraceae',
+    place:'Europe, North Africa, temperate Asia',
+    fact:'After WWI, poppies were the first plants to grow on the battlefields — they became a symbol of remembrance.',
+    petals:{count:5, color:'#e63946', tip:'#b5000c', shape:'round', size:24, len:24}, center:{color:'#1d1d1d', size:11}, stem:'#3e8a43' },
+  { id:'cherry', name:'Cherry Blossom', sci:'Prunus serrulata', family:'Rosaceae',
+    place:'Japan, China and Korea',
+    fact:'In Japan, the blooming of "sakura" is tracked nightly on TV — whole parties happen under the trees.',
+    petals:{count:5, color:'#ffd1dc', tip:'#ffe9f0', shape:'heart', size:16, len:18}, center:{color:'#e26c85', size:6}, stem:'#6b4a2a' },
+  { id:'lotus', name:'Sacred Lotus', sci:'Nelumbo nucifera', family:'Nelumbonaceae',
+    place:'South and East Asia, from India to Japan',
+    fact:'Lotus seeds can sprout after more than 1,000 years of dormancy.',
+    petals:{count:10, color:'#ffc0e0', tip:'#ff7db0', shape:'pointy', size:24, len:28}, center:{color:'#f5e04b', size:10}, stem:'#3e8a43' },
+  { id:'orchid', name:'Moth Orchid', sci:'Phalaenopsis amabilis', family:'Orchidaceae',
+    place:'Tropical Southeast Asia and Australia',
+    fact:'Orchids are one of the two largest flowering plant families — about 28,000 species strong.',
+    petals:{count:5, color:'#e8b7ff', tip:'#fff0ff', shape:'round', size:22, len:22}, center:{color:'#8b2a9b', size:8}, stem:'#556b4f' },
+  { id:'iris', name:'Bearded Iris', sci:'Iris germanica', family:'Iridaceae',
+    place:'Southern and Central Europe',
+    fact:'Named after the Greek goddess of the rainbow — and they come in nearly every color.',
+    petals:{count:6, color:'#6c63ff', tip:'#b8b2ff', shape:'pointy', size:22, len:26}, center:{color:'#ffcf54', size:7}, stem:'#3e8a43' },
+  { id:'hibiscus', name:'Hibiscus', sci:'Hibiscus rosa-sinensis', family:'Malvaceae',
+    place:'Tropical Asia and the Pacific islands',
+    fact:'Each hibiscus flower only lasts a single day — but a healthy plant opens a new one every morning.',
+    petals:{count:5, color:'#ff5c8a', tip:'#ffd1df', shape:'round', size:26, len:28}, center:{color:'#ffcf54', size:10}, stem:'#3e8a43' },
+  { id:'daffodil', name:'Daffodil', sci:'Narcissus pseudonarcissus', family:'Amaryllidaceae',
+    place:'Western Europe, from Iberia to Britain',
+    fact:'Daffodils are one of the first flowers to appear at the end of winter — a classic sign of spring.',
+    petals:{count:6, color:'#fff27a', tip:'#ffdf3a', shape:'pointy', size:22, len:24}, center:{color:'#ffa41b', size:12, trumpet:true}, stem:'#3e8a43' },
+  { id:'bluebell', name:'Bluebell', sci:'Hyacinthoides non-scripta', family:'Asparagaceae',
+    place:'Western Europe, especially British woodlands',
+    fact:'Almost half the world’s bluebells grow in the UK, carpeting ancient woods in late spring.',
+    petals:{count:6, color:'#5a8ee6', tip:'#a7c4ff', shape:'bell'}, center:{color:'#3b65b4', size:0}, stem:'#3e8a43' },
+  { id:'peony', name:'Peony', sci:'Paeonia lactiflora', family:'Paeoniaceae',
+    place:'Central and Eastern Asia',
+    fact:'In Chinese tradition, the peony is the "king of flowers" and a symbol of prosperity and honor.',
+    petals:{count:18, color:'#ff9ec7', tip:'#ffe0ee', shape:'round', size:22, len:24}, center:{color:'#ffd83a', size:9}, stem:'#3e8a43' },
+  { id:'marigold', name:'Marigold', sci:'Tagetes erecta', family:'Asteraceae',
+    place:'Native to Mexico and Central America',
+    fact:'In Mexico, marigolds — "cempasúchil" — guide the spirits home during Día de los Muertos.',
+    petals:{count:14, color:'#ff8a3c', tip:'#ffd089', shape:'round', size:18, len:20}, center:{color:'#b34a00', size:9}, stem:'#3e8a43' },
+  { id:'cornflower', name:'Cornflower', sci:'Centaurea cyanus', family:'Asteraceae',
+    place:'Europe and temperate North Asia',
+    fact:'The vivid blue of the cornflower gave its name to a shade — "cornflower blue".',
+    petals:{count:12, color:'#4a72e8', tip:'#a8bcff', shape:'jagged', size:20, len:22}, center:{color:'#2b3c74', size:8}, stem:'#3e8a43' },
+  { id:'foxglove', name:'Foxglove', sci:'Digitalis purpurea', family:'Plantaginaceae',
+    place:'Western and Central Europe',
+    fact:'Foxglove gave us digitalis, a powerful heart medicine — and is highly toxic if eaten raw.',
+    petals:{count:1, color:'#c36ad6', tip:'#ffd6ef', shape:'spike'}, center:{color:'#7a3a8a', size:0}, stem:'#556b4f' },
+  { id:'dandelion', name:'Dandelion', sci:'Taraxacum officinale', family:'Asteraceae',
+    place:'Worldwide — native to Eurasia',
+    fact:'Every "seed" of a dandelion puff is its own tiny parachute that can drift kilometers on a breeze.',
+    petals:{count:22, color:'#ffe066', tip:'#ffb91d', shape:'pointy', size:18, len:20}, center:{color:'#cc8f00', size:6}, stem:'#3e8a43' },
+  { id:'violet', name:'Sweet Violet', sci:'Viola odorata', family:'Violaceae',
+    place:'Europe and western Asia',
+    fact:'Violets contain ionone, which briefly dulls your sense of smell — so the scent seems to vanish and return.',
+    petals:{count:5, color:'#8a4fc9', tip:'#dcb8ff', shape:'round', size:14, len:14}, center:{color:'#ffcf54', size:5}, stem:'#3e8a43' },
+  { id:'lily', name:'Stargazer Lily', sci:'Lilium "Stargazer"', family:'Liliaceae',
+    place:'A hybrid — parents from the mountains of Japan',
+    fact:'Named "stargazer" because, unlike most lilies, its blooms point upward toward the sky.',
+    petals:{count:6, color:'#ff3e6d', tip:'#ffd0dc', shape:'pointy', size:26, len:30, speckle:true}, center:{color:'#5a0b1a', size:8}, stem:'#3e8a43' },
+  { id:'chrysanthemum', name:'Chrysanthemum', sci:'Chrysanthemum morifolium', family:'Asteraceae',
+    place:'East Asia — especially China and Japan',
+    fact:'The 16-petaled chrysanthemum is the official emblem of the Japanese Emperor.',
+    petals:{count:20, color:'#ff7eb6', tip:'#ffd6e9', shape:'pointy', size:20, len:22}, center:{color:'#ffcf54', size:8}, stem:'#3e8a43' },
+  { id:'forgetmenot', name:'Forget-Me-Not', sci:'Myosotis sylvatica', family:'Boraginaceae',
+    place:'Europe and temperate Asia',
+    fact:'In medieval legend, a knight fell into a river picking these flowers and called out "forget me not!"',
+    petals:{count:5, color:'#72a8ff', tip:'#c6defc', shape:'round', size:12, len:12}, center:{color:'#ffe066', size:5}, stem:'#3e8a43' },
+  { id:'camellia', name:'Camellia', sci:'Camellia japonica', family:'Theaceae',
+    place:'Japan, Korea, and eastern China',
+    fact:'The tea plant — Camellia sinensis — is a cousin, so every cup of tea is a camellia relative.',
+    petals:{count:10, color:'#e02f4b', tip:'#ffc6c6', shape:'round', size:20, len:22}, center:{color:'#ffdd66', size:9}, stem:'#3e8a43' },
+  { id:'jasmine', name:'Jasmine', sci:'Jasminum officinale', family:'Oleaceae',
+    place:'The Himalayas, through Iran to western China',
+    fact:'Jasmine only releases its strongest perfume at night — which is when it is traditionally picked.',
+    petals:{count:6, color:'#ffffff', tip:'#fff7d4', shape:'pointy', size:14, len:16}, center:{color:'#ffdb66', size:5}, stem:'#3e8a43' },
+];
+
+/* ---------- SVG flower renderer ---------- */
+function buildFlowerSVG(f, opts={}) {
+  const w = 120, h = 180;
+  const cx = w/2, baseY = h;
+  const flowerY = 50;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.setAttribute('width', '100%');
+  svg.setAttribute('height', '100%');
+
+  // Stem
+  const stem = document.createElementNS(svgNS, 'path');
+  stem.setAttribute('d', `M ${cx} ${baseY} Q ${cx-6} ${(baseY+flowerY)/2} ${cx} ${flowerY+10}`);
+  stem.setAttribute('stroke', f.stem || '#3e8a43');
+  stem.setAttribute('stroke-width', 4);
+  stem.setAttribute('fill', 'none');
+  stem.setAttribute('stroke-linecap', 'round');
+  svg.appendChild(stem);
+
+  // Leaves
+  for (const [ly, side] of [[baseY-50,-1],[baseY-85,1]]) {
+    const leaf = document.createElementNS(svgNS, 'ellipse');
+    leaf.setAttribute('cx', cx + side*16);
+    leaf.setAttribute('cy', ly);
+    leaf.setAttribute('rx', 14);
+    leaf.setAttribute('ry', 6);
+    leaf.setAttribute('fill', '#5cb05e');
+    leaf.setAttribute('transform', `rotate(${side*-25} ${cx+side*16} ${ly})`);
+    svg.appendChild(leaf);
+  }
+
+  const g = document.createElementNS(svgNS, 'g');
+  g.setAttribute('transform', `translate(${cx}, ${flowerY})`);
+  svg.appendChild(g);
+
+  const shape = f.petals.shape;
+  if (shape === 'tulip') {
+    const c = f.petals.color, t = f.petals.tip;
+    const p = document.createElementNS(svgNS, 'path');
+    p.setAttribute('d', 'M -18 10 Q -22 -18 0 -24 Q 22 -18 18 10 Q 10 14 0 10 Q -10 14 -18 10 Z');
+    p.setAttribute('fill', c);
+    g.appendChild(p);
+    const hi = document.createElementNS(svgNS, 'path');
+    hi.setAttribute('d', 'M -10 -2 Q -12 -14 0 -18 Q 12 -14 10 -2 Q 5 0 0 -2 Q -5 0 -10 -2 Z');
+    hi.setAttribute('fill', t);
+    hi.setAttribute('opacity', '0.55');
+    g.appendChild(hi);
+  } else if (shape === 'spike') {
+    // vertical stack of small buds
+    const count = 7;
+    for (let i=0;i<count;i++) {
+      const y = -6 - i*8;
+      const side = (i%2===0) ? -1 : 1;
+      const b = document.createElementNS(svgNS, 'ellipse');
+      b.setAttribute('cx', side*5);
+      b.setAttribute('cy', y);
+      b.setAttribute('rx', 6);
+      b.setAttribute('ry', 5);
+      b.setAttribute('fill', f.petals.color);
+      g.appendChild(b);
+      const hi = document.createElementNS(svgNS, 'ellipse');
+      hi.setAttribute('cx', side*5 - 1);
+      hi.setAttribute('cy', y - 1);
+      hi.setAttribute('rx', 2);
+      hi.setAttribute('ry', 1.5);
+      hi.setAttribute('fill', f.petals.tip);
+      hi.setAttribute('opacity', '0.9');
+      g.appendChild(hi);
+    }
+  } else if (shape === 'bell') {
+    // Hanging bell flowers
+    for (let i=0;i<4;i++) {
+      const x = (i-1.5)*10;
+      const y = i%2===0 ? 0 : 8;
+      const b = document.createElementNS(svgNS, 'path');
+      b.setAttribute('d', `M ${x-6} ${y-8} Q ${x} ${y-12} ${x+6} ${y-8} L ${x+4} ${y+6} Q ${x} ${y+8} ${x-4} ${y+6} Z`);
+      b.setAttribute('fill', f.petals.color);
+      g.appendChild(b);
+      const hi = document.createElementNS(svgNS, 'path');
+      hi.setAttribute('d', `M ${x-3} ${y+3} Q ${x} ${y+6} ${x+3} ${y+3}`);
+      hi.setAttribute('stroke', f.petals.tip);
+      hi.setAttribute('stroke-width', '1.5');
+      hi.setAttribute('fill', 'none');
+      g.appendChild(hi);
+    }
+  } else {
+    // petal patterns: pointy / round / heart / jagged
+    const n = f.petals.count;
+    const size = f.petals.size || 20;
+    const len = f.petals.len || 22;
+    for (let i=0;i<n;i++) {
+      const ang = (360/n)*i;
+      const petal = document.createElementNS(svgNS, 'path');
+      let d;
+      if (shape === 'pointy') {
+        d = `M 0 0 Q ${size*0.5} -${len*0.3} 0 -${len} Q -${size*0.5} -${len*0.3} 0 0 Z`;
+      } else if (shape === 'heart') {
+        d = `M 0 0 C ${size*0.6} -${len*0.5} ${size*0.3} -${len} 0 -${len*0.85} C -${size*0.3} -${len} -${size*0.6} -${len*0.5} 0 0 Z`;
+      } else if (shape === 'jagged') {
+        d = `M 0 0 Q ${size*0.5} -${len*0.3} ${size*0.2} -${len*0.55}
+             Q ${size*0.6} -${len*0.6} 0 -${len}
+             Q -${size*0.6} -${len*0.6} -${size*0.2} -${len*0.55}
+             Q -${size*0.5} -${len*0.3} 0 0 Z`;
+      } else {
+        // round
+        d = `M 0 0 C ${size*0.7} -${len*0.2} ${size*0.5} -${len} 0 -${len} C -${size*0.5} -${len} -${size*0.7} -${len*0.2} 0 0 Z`;
+      }
+      petal.setAttribute('d', d);
+      petal.setAttribute('fill', f.petals.color);
+      petal.setAttribute('transform', `rotate(${ang})`);
+      g.appendChild(petal);
+      // tip highlight
+      const hl = document.createElementNS(svgNS, 'ellipse');
+      hl.setAttribute('cx', 0);
+      hl.setAttribute('cy', -len*0.75);
+      hl.setAttribute('rx', Math.max(2, size*0.18));
+      hl.setAttribute('ry', len*0.18);
+      hl.setAttribute('fill', f.petals.tip);
+      hl.setAttribute('opacity', '0.55');
+      hl.setAttribute('transform', `rotate(${ang})`);
+      g.appendChild(hl);
+      if (f.petals.speckle) {
+        for (let k=0;k<3;k++){
+          const sp = document.createElementNS(svgNS,'circle');
+          sp.setAttribute('r', 1.3);
+          sp.setAttribute('cx', (Math.random()-0.5)*size*0.6);
+          sp.setAttribute('cy', -len*(0.3 + Math.random()*0.4));
+          sp.setAttribute('fill','#7a0022');
+          sp.setAttribute('transform', `rotate(${ang})`);
+          g.appendChild(sp);
+        }
+      }
+    }
+    // Center
+    if (f.center.size > 0) {
+      if (f.center.trumpet) {
+        const t = document.createElementNS(svgNS,'ellipse');
+        t.setAttribute('rx', f.center.size + 3);
+        t.setAttribute('ry', f.center.size + 5);
+        t.setAttribute('fill', f.center.color);
+        g.appendChild(t);
+      }
+      const cc = document.createElementNS(svgNS,'circle');
+      cc.setAttribute('r', f.center.size);
+      cc.setAttribute('fill', f.center.color);
+      g.appendChild(cc);
+      // tiny dots
+      for (let k=0;k<8;k++){
+        const d = document.createElementNS(svgNS,'circle');
+        const a = (Math.PI*2)*k/8;
+        d.setAttribute('r', 1.2);
+        d.setAttribute('cx', Math.cos(a)*f.center.size*0.55);
+        d.setAttribute('cy', Math.sin(a)*f.center.size*0.55);
+        d.setAttribute('fill', '#ffffffaa');
+        g.appendChild(d);
+      }
+    }
+  }
+  return svg;
+}
+
+/* ---------- Field layout ----------
+   We deterministically pick a position for each day's flower so they never overlap much.
+*/
+const SLOTS = [
+  // [leftPercent, bottomPx]
+  [12, 30],[22, 55],[34, 28],[46, 60],[58, 30],[70, 52],[82, 34],[90, 62],
+  [16, 82],[28, 100],[42, 88],[56, 104],[68, 82],[80, 96],[92, 86],
+  [8, 120],[20, 138],[34, 128],[50, 142],[64, 130],[78, 140],[88, 126],
+  [14, 165],[40, 170],[60, 168],[86, 170]
+];
+
+/* ---------- Grass blades ---------- */
+function makeGrass() {
+  const g = document.getElementById('grass');
+  for (let i=0;i<120;i++){
+    const el = document.createElement('div');
+    el.className = 'blade';
+    el.style.left = (Math.random()*100) + '%';
+    el.style.setProperty('--h', (24 + Math.random()*36) + 'px');
+    el.style.setProperty('--s', (2.4 + Math.random()*2) + 's');
+    el.style.setProperty('--delay', (-Math.random()*3) + 's');
+    g.appendChild(el);
+  }
+}
+
+/* ---------- Date / progress logic ---------- */
+const DAY_MS = 24 * 60 * 60 * 1000;
+const STORAGE_KEY = 'bloomField:v1';
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  // seed
+  const state = { startedAt: Date.now(), devOffsetMs: 0 };
+  saveState(state);
+  return state;
+}
+function saveState(s) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch(e) {} }
+
+function now(state) { return Date.now() + (state.devOffsetMs || 0); }
+
+function bloomInfo(state) {
+  const elapsed = now(state) - state.startedAt;
+  const dayIndex = Math.max(0, Math.floor(elapsed / DAY_MS)); // 0 = first day
+  const msIntoDay = elapsed - dayIndex * DAY_MS;
+  const progress = Math.min(1, Math.max(0, msIntoDay / DAY_MS));
+  return { dayIndex, progress, elapsed };
+}
+
+function flowerForDay(i) {
+  return FLOWERS[i % FLOWERS.length];
+}
+
+function formatDate(ms) {
+  const d = new Date(ms);
+  return d.toLocaleDateString(undefined, { weekday:'long', month:'long', day:'numeric' });
+}
+
+/* ---------- Render ---------- */
+let state = loadState();
+
+function render() {
+  const info = bloomInfo(state);
+  const field = document.getElementById('field');
+  field.innerHTML = '';
+  const dayCount = info.dayIndex + 1;
+
+  for (let d = 0; d <= info.dayIndex; d++) {
+    const flower = flowerForDay(d);
+    const slot = SLOTS[d % SLOTS.length];
+    const isToday = (d === info.dayIndex);
+    const growth = isToday ? info.progress : 1;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'flower-slot' + (isToday ? ' today' : '');
+    wrap.style.setProperty('--x', slot[0] + '%');
+    wrap.style.setProperty('--b', slot[1] + 'px');
+    wrap.style.setProperty('--grow', growth.toFixed(3));
+    wrap.dataset.day = d;
+    wrap.dataset.id = flower.id;
+    wrap.title = flower.name;
+
+    const inner = document.createElement('div');
+    inner.className = 'pulse';
+    inner.appendChild(buildFlowerSVG(flower));
+    wrap.appendChild(inner);
+
+    const lbl = document.createElement('div');
+    lbl.className = 'hoverLabel';
+    lbl.textContent = flower.name + (isToday ? ' · growing' : '');
+    wrap.appendChild(lbl);
+
+    wrap.addEventListener('click', () => openModal(d));
+    field.appendChild(wrap);
+  }
+
+  document.getElementById('dayNum').textContent = 'Day ' + dayCount;
+  const pct = Math.round(info.progress*100);
+  document.getElementById('dayHint').textContent =
+    `today's ${flowerForDay(info.dayIndex).name.toLowerCase()} — ${pct}% bloomed`;
+}
+
+/* ---------- Modal ---------- */
+function openModal(dayIdx) {
+  const flower = flowerForDay(dayIdx);
+  const info = bloomInfo(state);
+  const isToday = dayIdx === info.dayIndex;
+  const bloomedOn = state.startedAt + dayIdx * DAY_MS;
+
+  document.getElementById('m-name').childNodes[0].nodeValue = flower.name + ' ';
+  const tag = document.getElementById('m-today');
+  tag.hidden = !isToday;
+
+  document.getElementById('m-sci').textContent = flower.sci;
+  document.getElementById('m-place').textContent = flower.place;
+  document.getElementById('m-family').textContent = flower.family;
+  document.getElementById('m-bloomed').textContent = formatDate(bloomedOn)
+    + (isToday ? ' — still opening' : '');
+  document.getElementById('m-fact').textContent = flower.fact;
+
+  const gwrap = document.getElementById('m-growthWrap');
+  if (isToday) {
+    gwrap.hidden = false;
+    const pct = Math.round(info.progress*100);
+    document.getElementById('m-growthText').textContent = pct + '% bloomed';
+    document.getElementById('m-growthBar').style.width = pct + '%';
+  } else {
+    gwrap.hidden = true;
+  }
+
+  const prev = document.getElementById('m-preview');
+  prev.innerHTML = '';
+  prev.appendChild(buildFlowerSVG(flower));
+
+  document.getElementById('modal').classList.add('open');
+}
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+}
+document.getElementById('modalClose').addEventListener('click', closeModal);
+document.getElementById('modal').addEventListener('click', (e) => {
+  if (e.target.id === 'modal') closeModal();
+});
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+/* ---------- Dev controls ---------- */
+document.getElementById('btnNext').addEventListener('click', () => {
+  state.devOffsetMs = (state.devOffsetMs || 0) + DAY_MS;
+  saveState(state);
+  render();
+});
+document.getElementById('btnReset').addEventListener('click', () => {
+  if (!confirm('Restart the field? Your current bloom history will be cleared.')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  state = loadState();
+  render();
+});
+
+/* ---------- Gardener ---------- */
+const gardener = document.getElementById('gardener');
+const tendBtn = document.getElementById('tendBtn');
+let gardenerBusy = false;
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+function walkGardenerTo(targetLeftPx) {
+  return new Promise(resolve => {
+    const currentLeft = parseFloat(gardener.style.left || '-160');
+    const distance = Math.abs(targetLeftPx - currentLeft);
+    const speed = 0.18;                   // px per ms — leisurely stroll
+    const duration = Math.max(900, distance / speed);
+
+    // Face direction
+    gardener.classList.toggle('facing-left', targetLeftPx < currentLeft);
+    gardener.classList.add('walking');
+
+    gardener.style.transition = `left ${duration}ms linear`;
+    // force reflow so the transition actually picks up
+    void gardener.offsetWidth;
+    gardener.style.left = targetLeftPx + 'px';
+
+    setTimeout(() => {
+      gardener.classList.remove('walking');
+      resolve();
+    }, duration + 40);
+  });
+}
+
+function spawnDroplet(x, y) {
+  const d = document.createElement('div');
+  d.className = 'water-drop';
+  d.style.left = (x + (Math.random() - 0.5) * 6) + 'px';
+  d.style.top = y + 'px';
+  document.body.appendChild(d);
+  setTimeout(() => d.remove(), 1000);
+}
+
+function spawnSparkle(x, y) {
+  const s = document.createElement('div');
+  s.className = 'sparkle';
+  s.textContent = Math.random() < 0.5 ? '✨' : '💧';
+  s.style.left = x + 'px';
+  s.style.top = y + 'px';
+  document.body.appendChild(s);
+  setTimeout(() => s.remove(), 1300);
+}
+
+async function waterAt(slot) {
+  gardener.classList.add('watering');
+
+  // Spout is on the right edge of the can when girl faces right
+  // (Girl always waters facing right, per the choreography)
+  const gRect = gardener.getBoundingClientRect();
+  const spoutX = gRect.left + gRect.width * 0.95;
+  const spoutY = gRect.top  + gRect.height * 0.47;
+
+  await sleep(350);  // let the can finish tilting
+
+  // Rain 8 droplets over ~1s
+  for (let i = 0; i < 8; i++) {
+    spawnDroplet(spoutX, spoutY);
+    await sleep(110);
+  }
+
+  // Wiggle the flower and pop sparkles above it
+  if (slot) {
+    const rect = slot.getBoundingClientRect();
+    slot.classList.add('watered');
+    for (let i = 0; i < 4; i++) {
+      spawnSparkle(
+        rect.left + rect.width * (0.2 + Math.random() * 0.6),
+        rect.top  + rect.height * (0.25 + Math.random() * 0.3)
+      );
+    }
+    setTimeout(() => slot.classList.remove('watered'), 1600);
+  }
+
+  await sleep(300);
+  gardener.classList.remove('watering');
+}
+
+/* Pick up to 3 flowers spread left-to-right across the field */
+function pickFlowersToWater() {
+  const all = [...document.querySelectorAll('.flower-slot')];
+  if (all.length === 0) return [];
+  const sorted = all
+    .map(el => ({ el, x: el.getBoundingClientRect().left }))
+    .sort((a, b) => a.x - b.x)
+    .map(o => o.el);
+
+  if (sorted.length <= 3) return sorted;
+  const step = sorted.length / 3;
+  return [0, 1, 2].map(i => sorted[Math.floor(i * step)]);
+}
+
+async function tendGarden() {
+  if (gardenerBusy) return;
+  gardenerBusy = true;
+  tendBtn.disabled = true;
+  const label = tendBtn.querySelector('.label');
+  const originalLabel = label.textContent;
+  label.textContent = 'tending the garden…';
+
+  // Reset to off-screen left
+  gardener.style.transition = 'none';
+  gardener.style.left = '-160px';
+  gardener.classList.remove('facing-left', 'walking', 'watering');
+  void gardener.offsetWidth;
+  gardener.classList.add('active');
+
+  const picks = pickFlowersToWater();
+
+  if (picks.length === 0) {
+    // No flowers yet — just stroll to centre, wave, and walk back
+    await walkGardenerTo(window.innerWidth / 2 - 65);
+    await sleep(600);
+  } else {
+    for (const slot of picks) {
+      const rect = slot.getBoundingClientRect();
+      // Stand just to the left of the flower, can-side reaching over
+      const stopX = rect.left + rect.width / 2 - 110;
+      await walkGardenerTo(stopX);
+      await waterAt(slot);
+      await sleep(180);
+    }
+  }
+
+  // Walk back out to the left
+  await walkGardenerTo(-160);
+
+  gardener.classList.remove('active', 'facing-left');
+  label.textContent = originalLabel;
+  tendBtn.disabled = false;
+  gardenerBusy = false;
+}
+
+tendBtn.addEventListener('click', tendGarden);
+
+/* ---------- Kickoff ---------- */
+makeGrass();
+render();
+
+// Update every minute for smooth growth of today's flower
+setInterval(render, 60 * 1000);
+</script>
+</body>
+</html>
