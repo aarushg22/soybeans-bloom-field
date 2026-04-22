@@ -93,8 +93,40 @@ begin
 end $$;
 
 -- =========================================================
+-- 5) activity_log — site opens, button presses, flower clicks
+-- =========================================================
+create table if not exists public.activity_log (
+  id          bigserial primary key,
+  created_at  timestamptz not null default now(),
+  event_type  text not null,     -- e.g. 'page_open', 'tend_button_click', 'kick_button_click'
+  details     jsonb,              -- arbitrary payload (day_index, flower_id, etc.)
+  session_id  text,               -- random id kept for one browser tab lifetime
+  country     text,
+  region      text,
+  city        text,
+  timezone    text,
+  user_agent  text
+);
+
+-- Helpful indexes for scanning the log later
+create index if not exists activity_log_created_idx on public.activity_log (created_at desc);
+create index if not exists activity_log_event_idx   on public.activity_log (event_type, created_at desc);
+
+alter table public.activity_log enable row level security;
+
+-- Anon may insert (public site). Nobody reads from the browser; use the
+-- Supabase Table Editor or SQL editor to review the log.
+drop policy if exists "anyone can insert activity" on public.activity_log;
+create policy "anyone can insert activity"
+  on public.activity_log for insert
+  with check (true);
+
+-- =========================================================
 -- Handy helpers (optional)
 -- =========================================================
 -- To reset the whole field to day 1 right now:
 --   update public.field_state set started_at = now() where id = 1;
 --   truncate public.tended_flowers;
+-- To view recent activity:
+--   select created_at, event_type, city, country, details
+--     from public.activity_log order by created_at desc limit 100;
