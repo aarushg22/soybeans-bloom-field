@@ -23,6 +23,11 @@
 <!-- Favicon (inline SVG: a little flower) -->
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 
+<!-- Shared-state backend: Supabase (+ site config). config.js holds the
+     anon key; blank values → site falls back to solo/local mode. -->
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script src="/config.js"></script>
+
 <style>
   :root {
     --sky-top: #9ad7ff;
@@ -199,6 +204,11 @@
     0%,100% { transform: scale(1); }
     50%     { transform: scale(1.04); }
   }
+  /* A flower that has been tended by (any) visitor gets a soft aura */
+  .flower-slot.tended .pulse {
+    filter: drop-shadow(0 0 10px rgba(255,255,180,0.55))
+            drop-shadow(0 0 3px rgba(255,200,120,0.5));
+  }
 
   /* Header */
   header {
@@ -234,6 +244,33 @@
     backdrop-filter: blur(6px);
   }
   .day-badge strong { font-size: 16px; }
+
+  /* Tiny sync-status pill below the day badge */
+  .sync-pill {
+    margin-top: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.7);
+    font-size: 11px;
+    color: #6b7591;
+    font-weight: 600;
+    letter-spacing: 0.1px;
+  }
+  .sync-pill .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #b9c2d8;
+    box-shadow: 0 0 0 2px rgba(185,194,216,0.25);
+  }
+  .sync-pill.online .dot  { background: #3aaf66; box-shadow: 0 0 0 2px rgba(58,175,102,0.25); animation: syncPulse 2.4s ease-in-out infinite; }
+  .sync-pill.offline .dot { background: #e07a55; box-shadow: 0 0 0 2px rgba(224,122,85,0.25); }
+  .sync-pill.error .dot   { background: #d94a4a; box-shadow: 0 0 0 2px rgba(217,74,74,0.25); }
+  @keyframes syncPulse {
+    0%,100% { box-shadow: 0 0 0 2px rgba(58,175,102,0.15); }
+    50%     { box-shadow: 0 0 0 5px rgba(58,175,102,0.25); }
+  }
 
   /* Controls (dev) */
   .controls {
@@ -313,6 +350,16 @@
     border-radius: 12px;
     font-size: 13.5px;
     color: #574322;
+  }
+  .modal .tended-note {
+    margin-top: 10px;
+    padding: 8px 12px;
+    background: #eaf7ee;
+    color: #2e5a3e;
+    border-radius: 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: center;
   }
   .modal .close {
     position: absolute;
@@ -809,6 +856,9 @@
   <div class="day-badge">
     <div><strong id="dayNum">Day 1</strong></div>
     <div id="dayHint">today's flower is growing…</div>
+    <div class="sync-pill" id="syncPill" title="Sync status">
+      <span class="dot"></span><span class="txt">connecting…</span>
+    </div>
   </div>
 </header>
 
@@ -834,6 +884,7 @@
       <div class="growth-bar"><div id="m-growthBar"></div></div>
     </div>
     <div class="fact" id="m-fact">—</div>
+    <div class="tended-note" id="m-tended" hidden></div>
   </div>
 </div>
 
@@ -1132,17 +1183,110 @@ function makeGrass() {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STORAGE_KEY = 'bloomField:v1';
 
-function loadState() {
+/* ----- Supabase client (shared-state backend) ----- */
+const CFG = window.BLOOM_CONFIG || {};
+let sb = null;
+/** sync mode: 'online' = reading shared Supabase state, 'offline' = local-only */
+let syncMode = 'offline';
+
+function initSupabase() {
+  if (!CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY) return null;
+  if (!window.supabase || !window.supabase.createClient) return null;
+  try {
+    return window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {
+      realtime: { params: { eventsPerSecond: 5 } }
+    });
+  } catch (e) {
+    console.warn('[bloom] Supabase init failed', e);
+    return null;
+  }
+}
+
+function setSyncPill(mode, text) {
+  const pill = document.getElementById('syncPill');
+  if (!pill) return;
+  pill.classList.remove('online', 'offline', 'error');
+  pill.classList.add(mode);
+  pill.querySelector('.txt').textContent = text;
+}
+
+/* Local fallback state (used when Supabase is not configured / unreachable) */
+function loadLocalState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw);
   } catch(e) {}
-  // seed
-  const state = { startedAt: Date.now(), devOffsetMs: 0 };
-  saveState(state);
-  return state;
+  const s = { startedAt: Date.now(), devOffsetMs: 0 };
+  saveLocalState(s);
+  return s;
 }
-function saveState(s) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch(e) {} }
+function saveLocalState(s) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch(e) {} }
+
+/** The single source of truth the rest of the app reads from.
+ *  state.startedAt: shared epoch ms (from DB in online mode, from localStorage in offline)
+ *  state.devOffsetMs: client-side only, used by the dev "Next day →" button
+ *  state.tended: Map<dayIndex, { day_index, flower_id, tended_count, last_tended_at }>
+ */
+let state = {
+  startedAt: Date.now(),
+  devOffsetMs: 0,
+  tended: new Map(),
+};
+
+/** Pull shared state from Supabase. Returns true on success. */
+async function fetchSharedState() {
+  if (!sb) return false;
+  const [fs, tf] = await Promise.all([
+    sb.from('field_state').select('started_at').eq('id', 1).maybeSingle(),
+    sb.from('tended_flowers').select('day_index, flower_id, tended_count, last_tended_at'),
+  ]);
+  if (fs.error) throw fs.error;
+  if (tf.error) throw tf.error;
+
+  // Fall back to local if the row isn't seeded (shouldn't happen if schema was run).
+  state.startedAt = fs.data
+    ? new Date(fs.data.started_at).getTime()
+    : Date.now();
+  state.tended = new Map((tf.data || []).map(r => [r.day_index, r]));
+  return true;
+}
+
+/** Subscribe to tended_flowers inserts/updates so other visitors' tends appear live. */
+function subscribeToTends() {
+  if (!sb) return;
+  sb.channel('bloom-tends')
+    .on('postgres_changes',
+      { event: '*', schema: 'public', table: 'tended_flowers' },
+      (payload) => {
+        const row = payload.new || payload.old;
+        if (!row) return;
+        if (payload.eventType === 'DELETE') {
+          state.tended.delete(row.day_index);
+        } else {
+          state.tended.set(row.day_index, row);
+        }
+        applyTendedClasses();
+      }
+    )
+    .subscribe();
+}
+
+/** Called by the gardener when she finishes watering a flower. */
+async function recordTend(dayIdx, flowerId) {
+  if (syncMode !== 'online' || !sb) {
+    // In offline mode, just remember locally so the sparkle persists in-session.
+    state.tended.set(dayIdx, { day_index: dayIdx, flower_id: flowerId,
+      tended_count: (state.tended.get(dayIdx)?.tended_count || 0) + 1,
+      last_tended_at: new Date().toISOString() });
+    return;
+  }
+  try {
+    const { error } = await sb.rpc('tend_flower', { p_day: dayIdx, p_flower: flowerId });
+    if (error) throw error;
+  } catch (e) {
+    console.warn('[bloom] tend_flower RPC failed', e);
+  }
+}
 
 function now(state) { return Date.now() + (state.devOffsetMs || 0); }
 
@@ -1163,8 +1307,13 @@ function formatDate(ms) {
   return d.toLocaleDateString(undefined, { weekday:'long', month:'long', day:'numeric' });
 }
 
-/* ---------- Render ---------- */
-let state = loadState();
+/** Re-apply the persistent .tended class to flower slots based on state.tended. */
+function applyTendedClasses() {
+  document.querySelectorAll('.flower-slot').forEach(el => {
+    const d = Number(el.dataset.day);
+    el.classList.toggle('tended', state.tended.has(d));
+  });
+}
 
 function render() {
   const info = bloomInfo(state);
@@ -1179,7 +1328,10 @@ function render() {
     const growth = isToday ? info.progress : 1;
 
     const wrap = document.createElement('div');
-    wrap.className = 'flower-slot' + (isToday ? ' today' : '');
+    const isTended = state.tended.has(d);
+    wrap.className = 'flower-slot'
+      + (isToday ? ' today' : '')
+      + (isTended ? ' tended' : '');
     wrap.style.setProperty('--x', slot[0] + '%');
     wrap.style.setProperty('--b', slot[1] + 'px');
     wrap.style.setProperty('--grow', growth.toFixed(3));
@@ -1225,6 +1377,20 @@ function openModal(dayIdx) {
     + (isToday ? ' — still opening' : '');
   document.getElementById('m-fact').textContent = flower.fact;
 
+  // Shared tended count (if any)
+  const tended = state.tended.get(dayIdx);
+  const tEl = document.getElementById('m-tended');
+  if (tEl) {
+    if (tended && tended.tended_count > 0) {
+      tEl.hidden = false;
+      tEl.textContent = tended.tended_count === 1
+        ? '🌱 tended once by a visitor'
+        : `🌱 tended ${tended.tended_count} times by visitors`;
+    } else {
+      tEl.hidden = true;
+    }
+  }
+
   const gwrap = document.getElementById('m-growthWrap');
   if (isToday) {
     gwrap.hidden = false;
@@ -1250,16 +1416,25 @@ document.getElementById('modal').addEventListener('click', (e) => {
 });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 
-/* ---------- Dev controls ---------- */
+/* ---------- Dev controls (local-view only) ---------- */
 document.getElementById('btnNext').addEventListener('click', () => {
   state.devOffsetMs = (state.devOffsetMs || 0) + DAY_MS;
-  saveState(state);
+  if (syncMode === 'offline') saveLocalState(state);
   render();
 });
 document.getElementById('btnReset').addEventListener('click', () => {
-  if (!confirm('Restart the field? Your current bloom history will be cleared.')) return;
+  if (syncMode === 'online') {
+    alert('In shared mode the field is global — reset the shared start date from the Supabase SQL editor:\n\nupdate public.field_state set started_at = now() where id = 1;\ntruncate public.tended_flowers;');
+    state.devOffsetMs = 0;
+    render();
+    return;
+  }
+  if (!confirm('Restart your local field? (Shared database is untouched.)')) return;
   localStorage.removeItem(STORAGE_KEY);
-  state = loadState();
+  const seeded = loadLocalState();
+  state.startedAt = seeded.startedAt;
+  state.devOffsetMs = 0;
+  state.tended = new Map();
   render();
 });
 
@@ -1388,6 +1563,10 @@ async function tendGarden() {
       const stopX = rect.left + rect.width / 2 - 110;
       await walkGardenerTo(stopX);
       await waterAt(slot);
+      // Persist this tend to the shared DB (fire-and-forget)
+      const dayIdx = Number(slot.dataset.day);
+      const flowerId = slot.dataset.id || '';
+      if (Number.isFinite(dayIdx)) recordTend(dayIdx, flowerId);
       await sleep(180);
     }
   }
@@ -1405,10 +1584,58 @@ tendBtn.addEventListener('click', tendGarden);
 
 /* ---------- Kickoff ---------- */
 makeGrass();
-render();
 
-// Update every minute for smooth growth of today's flower
-setInterval(render, 60 * 1000);
+async function bootstrap() {
+  sb = initSupabase();
+
+  if (sb) {
+    setSyncPill('online', 'connecting…');
+    try {
+      await fetchSharedState();
+      syncMode = 'online';
+      setSyncPill('online', 'synced · shared garden');
+      subscribeToTends();
+      render();
+      applyTendedClasses();
+    } catch (e) {
+      console.warn('[bloom] falling back to solo mode:', e);
+      syncMode = 'offline';
+      const local = loadLocalState();
+      state.startedAt = local.startedAt;
+      state.devOffsetMs = local.devOffsetMs || 0;
+      state.tended = new Map();
+      setSyncPill('error', 'sync failed · solo mode');
+      render();
+    }
+  } else {
+    // Supabase not configured → pure local mode
+    syncMode = 'offline';
+    const local = loadLocalState();
+    state.startedAt = local.startedAt;
+    state.devOffsetMs = local.devOffsetMs || 0;
+    state.tended = new Map();
+    setSyncPill('offline', 'solo mode');
+    render();
+  }
+
+  // Smoothly update today's growth every minute without wiping tended classes
+  setInterval(() => {
+    render();
+    applyTendedClasses();
+  }, 60 * 1000);
+
+  // Cheap periodic resync in online mode, in case realtime drops
+  if (syncMode === 'online') {
+    setInterval(async () => {
+      try {
+        await fetchSharedState();
+        applyTendedClasses();
+      } catch (e) { /* silent */ }
+    }, 5 * 60 * 1000);
+  }
+}
+
+bootstrap();
 </script>
 </body>
 </html>
